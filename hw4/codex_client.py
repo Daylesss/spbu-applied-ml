@@ -3,6 +3,9 @@ import json
 import subprocess
 import tempfile
 import time
+from collections import deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,6 +16,16 @@ RATES = {SOL: (50, 2.5, 250), ASTRA: (200, 10, 1000)}
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def estimate_credits(model: str, usage: dict) -> float:
+    input_rate, cache_rate, output_rate = RATES[model]
+    cached = usage["cached_input_tokens"]
+    return (
+        (usage["input_tokens"] - cached) * input_rate
+        + cached * cache_rate
+        + usage["output_tokens"] * output_rate
+    ) / 1e6
 
 
 def complete(model: str, prompt: str) -> dict:
@@ -65,60 +78,77 @@ def complete(model: str, prompt: str) -> dict:
     (usage,) = [e["usage"] for e in events if e["type"] == "turn.completed"]
     if not replies or usage["input_tokens"] <= 0 or usage["output_tokens"] <= 0:
         raise ValueError("Missing answer or token telemetry.")
-    input_rate, cache_rate, output_rate = RATES[model]
-    cached = usage["cached_input_tokens"]
-    credits = (
-        (usage["input_tokens"] - cached) * input_rate
-        + cached * cache_rate
-        + usage["output_tokens"] * output_rate
-    ) / 1e6
     return {
         "model": model,
         "utc": started,
         "seconds": seconds,
         **usage,
-        "estimated_credits": credits,
+        "estimated_credits": estimate_credits(model, usage),
         "reply": replies[-1],
     }
 
 
-async def quota() -> dict:
+class AppServer:
+    def __init__(self, process: asyncio.subprocess.Process) -> None:
+        self.process = process
+        self.sequence = 0
+        self.pending = deque()
+
+    async def read(self) -> dict:
+        line = await self.process.stdout.readline()
+        if not line:
+            raise RuntimeError("Codex app-server closed its output.")
+        return json.loads(line)
+
+    async def request(self, method: str, params: dict) -> dict:
+        self.sequence += 1
+        msg = {"id": self.sequence, "method": method, "params": params}
+        self.process.stdin.write((json.dumps(msg) + "\n").encode())
+        await self.process.stdin.drain()
+        while True:
+            event = await self.read()
+            if event.get("id") == self.sequence and "method" not in event:
+                if "error" in event:
+                    raise RuntimeError(str(event["error"]))
+                return event["result"]
+            self.pending.append(event)
+
+    async def next_event(self) -> dict:
+        if self.pending:
+            return self.pending.popleft()
+        return await self.read()
+
+
+@asynccontextmanager
+async def app_server(cwd: Path | None = None) -> AsyncIterator[AppServer]:
     process = await asyncio.create_subprocess_exec(
         "codex",
         "app-server",
         "--listen",
         "stdio://",
+        cwd=cwd,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
     )
-
-    async def request(number: int, method: str, params: dict) -> dict:
-        msg = {"id": number, "method": method, "params": params}
-        process.stdin.write((json.dumps(msg) + "\n").encode())
-        await process.stdin.drain()
-        while line := await process.stdout.readline():
-            event = json.loads(line)
-            if event.get("id") == number:
-                if "error" in event:
-                    raise RuntimeError(str(event["error"]))
-                return event["result"]
-        raise RuntimeError("Account telemetry stream closed.")
-
     try:
-        async with asyncio.timeout(25):
-            await request(
-                1,
-                "initialize",
-                {"clientInfo": {"name": "library_eval", "version": "1"}},
-            )
-            process.stdin.write(b'{"method":"initialized"}\n')
-            raw = (await request(2, "account/rateLimits/read", {}))["rateLimits"]
-            return {key: raw.get(key) for key in ("limitId", "primary", "secondary")}
+        client = AppServer(process)
+        await client.request(
+            "initialize", {"clientInfo": {"name": "library_eval", "version": "1"}}
+        )
+        process.stdin.write(b'{"method":"initialized"}\n')
+        await process.stdin.drain()
+        yield client
     finally:
         if process.returncode is None:
             process.terminate()
         await process.wait()
+
+
+async def quota() -> dict:
+    async with asyncio.timeout(25), app_server() as client:
+        raw = (await client.request("account/rateLimits/read", {}))["rateLimits"]
+        return {key: raw.get(key) for key in ("limitId", "primary", "secondary")}
 
 
 def save_quota(directory: Path, phase: str) -> None:
