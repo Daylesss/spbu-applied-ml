@@ -66,11 +66,13 @@ def load_data(root: Path, seed: int) -> tuple[Batch, Batch, torch.Tensor, Batch,
     if min(len(target), len(source)) < 30:
         raise ValueError("Too few translated messages in the APT or dpkg catalogs.")
     random.Random(seed).shuffle(target)
-    a, b, c = (len(target) * pct // 100 for pct in (40, 70, 85))
+    labeled_end, pool_end, valid_end = (
+        len(target) * pct // 100 for pct in (40, 70, 85)
+    )
     return (
         pack(source),
-        pack(target[:a]),
-        pack(target[a:b])[0],
-        pack(target[b:c]),
-        pack(target[c:]),
+        pack(target[:labeled_end]),
+        pack(target[labeled_end:pool_end])[0],
+        pack(target[pool_end:valid_end]),
+        pack(target[valid_end:]),
     )

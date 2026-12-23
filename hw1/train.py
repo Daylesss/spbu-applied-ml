@@ -7,7 +7,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from data import Batch, LANGUAGES, load_data
+from data import LANGUAGES, Batch, load_data
 
 
 class LanguageNet(nn.Module):
@@ -52,7 +52,7 @@ class LanguageNet(nn.Module):
         return self.head(torch.cat([mean, peak], dim=1))
 
 
-def configure(model: LanguageNet, depth: int, lr: float) -> torch.optim.AdamW:
+def make_optimizer(model: LanguageNet, depth: int, lr: float) -> torch.optim.AdamW:
     modules = [model.head, model.encoder, nn.ModuleList([model.stem, model.embedding])]
     groups = []
     for level, module in enumerate(modules):
@@ -97,7 +97,7 @@ def train_epoch(
         optimizer.step()
 
 
-def stage(
+def train_stage(
     model: LanguageNet,
     train: Batch,
     valid: Batch,
@@ -106,7 +106,7 @@ def stage(
     noise: float,
     epochs: int,
 ) -> list[dict]:
-    optimizer = configure(model, depth, lr)
+    optimizer = make_optimizer(model, depth, lr)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer,
         patience=1,
@@ -127,6 +127,20 @@ def stage(
     return history
 
 
+def select_extra_batches(
+    model: LanguageNet, labeled: Batch, pool: torch.Tensor, seed: int
+) -> dict[str, Batch]:
+    confidence, guesses = predict(model, pool).softmax(1).max(1)
+    selected = confidence >= 0.90
+    count = int(selected.sum())
+    generator = torch.Generator().manual_seed(seed)
+    repeats = torch.randint(len(labeled[1]), (count,), generator=generator)
+    return {
+        "supervised": (labeled[0][repeats], labeled[1][repeats]),
+        "pseudo": (pool[selected], guesses[selected]),
+    }
+
+
 def experiment(name: str, root: Path, seed: int) -> dict:
     torch.manual_seed(seed)
     source, labeled, pool, valid, test = load_data(root, seed)
@@ -137,7 +151,7 @@ def experiment(name: str, root: Path, seed: int) -> dict:
 
     history = {}
     for depth, noise, epochs in [(1, 0.01, 3), (2, 0.04, 5), (3, 0.08, 7)]:
-        history[f"depth_{depth}"] = stage(
+        history[f"depth_{depth}"] = train_stage(
             model,
             labeled,
             valid,
@@ -146,23 +160,13 @@ def experiment(name: str, root: Path, seed: int) -> dict:
             noise,
             epochs,
         )
-    confidence, guesses = predict(model, pool).softmax(1).max(1)
-    selected = confidence >= 0.90
-    count = int(selected.sum())
-    if not count:
-        raise ValueError("No pseudo-labels reached the confidence threshold.")
-    generator = torch.Generator().manual_seed(seed)
-    repeats = torch.randint(len(labeled[1]), (count,), generator=generator)
-    arms = {
-        "supervised": (labeled[0][repeats], labeled[1][repeats]),
-        "pseudo": (pool[selected], guesses[selected]),
-    }
+    extra_batches = select_extra_batches(model, labeled, pool, seed)
     results = {}
-    for arm, (texts, labels) in arms.items():
+    for arm, (texts, labels) in extra_batches.items():
         student = copy.deepcopy(model)
         torch.manual_seed(seed + 1)
         train = torch.cat([labeled[0], texts]), torch.cat([labeled[1], labels])
-        history[arm] = stage(student, train, valid, 3, 0.0015, 0.10, 5)
+        history[arm] = train_stage(student, train, valid, 3, 0.0015, 0.10, 5)
         results[arm] = metrics(predict(student, test[0]), test[1])
 
     return {
@@ -174,7 +178,7 @@ def experiment(name: str, root: Path, seed: int) -> dict:
             "test": len(test[1]),
         },
         "pseudo_per_class": torch.bincount(
-            guesses[selected], minlength=len(LANGUAGES)
+            extra_batches["pseudo"][1], minlength=len(LANGUAGES)
         ).tolist(),
         "test": results,
         "validation_by_epoch": history,
@@ -184,13 +188,14 @@ def experiment(name: str, root: Path, seed: int) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--locale", type=Path, default=Path("/usr/share/locale"))
+    parser.add_argument("--seed", type=int, default=41)
     parser.add_argument("--output", type=Path, default=Path("results.json"))
     args = parser.parse_args()
     torch.set_num_threads(2)
     torch.use_deterministic_algorithms(True)
     results = {}
     for name in ("cnn", "bigru"):
-        results[name] = experiment(name, args.locale, 41)
+        results[name] = experiment(name, args.locale, args.seed)
         print(name, results[name]["test"], flush=True)
     args.output.write_text(json.dumps(results, indent=2) + "\n")
 
