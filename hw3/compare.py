@@ -11,9 +11,9 @@ from quantizers import additive_quantize, product_quantize, reconstruct, tree_qu
 def compare(seed: int) -> list[dict]:
     rows = []
     for name, (train, test, silhouette) in datasets(seed).items():
-        books, initial, test_codes = product_quantize(train, test, seed)
+        product_books, initial, test_codes = product_quantize(train, test, seed)
         representations = {
-            "product": (books, test_codes),
+            "product": (product_books, test_codes),
             "additive": additive_quantize(train, test, initial),
             "tree": tree_quantize(train, test, initial),
         }

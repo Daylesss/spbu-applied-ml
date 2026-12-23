@@ -48,8 +48,8 @@ def datasets(seed: int) -> dict:
         ),
         "unicode": (text_train, text_test),
         "centers": (
-            centers[train_labels] + rng.normal(0, 0.22, size=text_train.shape),
-            centers[test_labels] + rng.normal(0, 0.22, size=text_test.shape),
+            centers[train_labels] + rng.normal(0, 0.22, size=(len(train_labels), DIM)),
+            centers[test_labels] + rng.normal(0, 0.22, size=(len(test_labels), DIM)),
         ),
     }
     result = {}
