@@ -1,0 +1,24 @@
+{
+  "wall_seconds": 94.06027856100991,
+  "candidates": [
+    {
+      "current_candidate": "Route library requests to departments. L: physical loans, reservations, renewals and returns. C: catalog search, holdings and bibliographic records. E: digital full-text access and licenses. S: premises, facilities, opening hours and equipment. Classify the action requested."
+    },
+    {
+      "current_candidate": "Route by requested action. L: physical loans, reservations, renewals, returns. C: catalog search, holdings, bibliographic records. E: digital full-text access, licenses. S: premises, facilities, opening hours, equipment."
+    },
+    {
+      "current_candidate": "Route by requested action. L: physical loans, reservations, renewals, returns. C: catalog searches, holdings, bibliographic records. E: digital full-text access, licenses. S: premises, facilities, hours, equipment."
+    },
+    {
+      "current_candidate": "Route by requested action. L: physical loans, holds, renewals, returns. C: catalog searches, holdings, bibliographic records. E: digital full-text access, licenses. S: premises, facilities, hours, equipment."
+    }
+  ],
+  "validation_scores": [
+    0.9870588235294118,
+    0.9881081081081081,
+    0.9882417582417582,
+    0.9884033613445378
+  ],
+  "selected": 3
+}

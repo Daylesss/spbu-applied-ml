@@ -1,0 +1,1 @@
+Route by requested action. L: physical loans, holds, renewals, returns. C: catalog searches, holdings, bibliographic records. E: digital full-text access, licenses. S: premises, facilities, hours, equipment.
