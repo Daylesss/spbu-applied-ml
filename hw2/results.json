@@ -32,7 +32,7 @@
     ],
     "unanimous_fraction": 0.14166666666666666,
     "pair_agreement": 0.4658038236646738,
-    "chance_corrected_agreement": 0.16742211632454712,
+    "chance_corrected_agreement": 0.16670150640197093,
     "agreement_by_difficulty": {
       "easy_quartile": 0.5681347150259067,
       "hard_quartile": 0.3901196842373313

@@ -43,7 +43,23 @@ def one_hot(votes: np.ndarray) -> np.ndarray:
 
 
 def vote_scores(answers: np.ndarray, weights: np.ndarray) -> np.ndarray:
-    return np.einsum("iwc,w->ic", answers, weights)
+    return (answers * weights[None, :, None]).sum(axis=1)
+
+
+def worker_weights(control_votes: np.ndarray, gold: np.ndarray) -> np.ndarray:
+    matches = (control_votes == gold[:, None]).sum(axis=0)
+    coverage = (control_votes >= 0).sum(axis=0)
+    accuracy = (matches + 1) / (coverage + CLASSES)
+    return np.maximum(0, np.log((CLASSES - 1) * accuracy / (1 - accuracy)))
+
+
+def class_log_scores(
+    answers: np.ndarray, confusion: np.ndarray, prior: np.ndarray
+) -> np.ndarray:
+    scores = np.tile(np.log(prior), (len(answers), 1))
+    for worker, matrix in enumerate(confusion):
+        scores += answers[:, worker] @ np.log(matrix).T
+    return scores
 
 
 def dawid_skene(
@@ -52,18 +68,20 @@ def dawid_skene(
     known = np.eye(CLASSES)[labels]
     training = np.concatenate([control, fit])
     posterior = np.vstack([known, softmax(fit.sum(1), axis=1)])
+    by_worker = training.transpose(1, 0, 2)
     for step in range(1, 201):
-        confusion = 0.5 + np.einsum("it,iwo->wto", posterior, training)
+        confusion = 0.5 + np.stack(
+            [posterior.T @ worker_votes for worker_votes in by_worker]
+        )
         confusion /= confusion.sum(axis=2, keepdims=True)
         prior = (posterior.sum(0) + 1) / (len(training) + CLASSES)
-        fit_logits = np.einsum("iwo,wto->it", fit, np.log(confusion)) + np.log(prior)
+        fit_logits = class_log_scores(fit, confusion, prior)
         updated = softmax(fit_logits, axis=1)
         change = np.max(np.abs(updated - posterior[len(known) :]))
         posterior[len(known) :] = updated
         if change < 1e-6:
             break
-    scores = np.einsum("iwo,wto->it", test, np.log(confusion)) + np.log(prior)
-    return scores, step
+    return class_log_scores(test, confusion, prior), step
 
 
 def evaluate(pred: np.ndarray, gold: np.ndarray) -> dict:
@@ -81,7 +99,8 @@ def agreement(votes: np.ndarray) -> tuple[float, float]:
     counts = one_hot(votes).sum(1)
     overlap = counts.sum(1)
     observed = (counts * (counts - 1)).sum() / (overlap * (overlap - 1)).sum()
-    expected = ((counts.sum(0) / counts.sum()) ** 2).sum()
+    pair_marginals = (counts * (overlap - 1)[:, None]).sum(axis=0)
+    expected = ((pair_marginals / pair_marginals.sum()) ** 2).sum()
     return float(observed), float((observed - expected) / (1 - expected))
 
 
@@ -101,9 +120,9 @@ def describe(votes: np.ndarray, gold: np.ndarray, difficulty: np.ndarray) -> dic
         "workers": WORKERS,
         "true_class_counts": np.bincount(gold).tolist(),
         "vote_class_counts": np.bincount(votes[seen]).tolist(),
-        "overlap_counts": dict(
-            zip(map(str, range(3, 8)), np.bincount(overlap)[3:].tolist())
-        ),
+        "overlap_counts": {
+            str(n): int((overlap == n).sum()) for n in np.unique(overlap)
+        },
         "jobs_per_worker_min_median_max": np.quantile(
             seen.sum(0), [0, 0.5, 1]
         ).tolist(),
@@ -137,10 +156,7 @@ def main() -> None:
     save_data(votes, gold, split)
     control, fit, test = (split == name for name in ("control", "fit", "test"))
     answers = one_hot(votes)
-    matches = (votes[control] == gold[control, None]).sum(0)
-    coverage = (votes[control] >= 0).sum(0)
-    reliability = (matches + 1) / (coverage + CLASSES)
-    weights = np.maximum(0, np.log((CLASSES - 1) * reliability / (1 - reliability)))
+    weights = worker_weights(votes[control], gold[control])
     scores, steps = dawid_skene(
         answers[control], gold[control], answers[fit], answers[test]
     )
