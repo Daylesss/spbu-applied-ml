@@ -1,0 +1,36 @@
+{
+  "plans": {
+    "compact": [
+      "gpt-6.2-sol",
+      "Route library requests to departments. L: physical loans, reservations, renewals and returns. C: catalog search, holdings and bibliographic records. E: digital full-text access and licenses. S: premises, facilities, opening hours and equipment. Classify the action requested.",
+      "One line per ticket: ID code. Omit explanations and headings.",
+      12
+    ],
+    "russian": [
+      "gpt-6.2-sol",
+      "Направь обращения в отделы библиотеки. L: выдача, заказ, продление и возврат физических экземпляров. C: поиск по каталогу, наличие и библиографические записи. E: доступ к полным электронным текстам и лицензии. S: помещения, услуги в здании, часы работы и оборудование. Определи запрошенное действие.",
+      "Одна строка на обращение: ID, пробел, код, затем краткое обоснование.",
+      12
+    ],
+    "english": [
+      "gpt-6.2-sol",
+      "Route library requests to departments. L: physical loans, reservations, renewals and returns. C: catalog search, holdings and bibliographic records. E: digital full-text access and licenses. S: premises, facilities, opening hours and equipment. Classify the action requested.",
+      "One line per ticket: ID code followed by a brief reason.",
+      12
+    ],
+    "astra": [
+      "gpt-6.2-astra",
+      "Route library requests to departments. L: physical loans, reservations, renewals and returns. C: catalog search, holdings and bibliographic records. E: digital full-text access and licenses. S: premises, facilities, opening hours and equipment. Classify the action requested.",
+      "One line per ticket: ID code. Omit explanations and headings.",
+      12
+    ],
+    "batch36": [
+      "gpt-6.2-sol",
+      "Route library requests to departments. L: physical loans, reservations, renewals and returns. C: catalog search, holdings and bibliographic records. E: digital full-text access and licenses. S: premises, facilities, opening hours and equipment. Classify the action requested.",
+      "One line per ticket: ID code. Omit explanations and headings.",
+      36
+    ]
+  },
+  "dataset": "cf4e4a215da8597b5834027b6b365cf681acc3d0205c2b61a68f6d2386861358",
+  "cli": "codex-cli 0.177.4"
+}

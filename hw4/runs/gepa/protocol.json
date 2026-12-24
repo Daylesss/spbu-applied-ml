@@ -1,0 +1,12 @@
+{
+  "plans": {
+    "gepa": [
+      "gpt-6.2-sol",
+      "Route by requested action. L: physical loans, holds, renewals, returns. C: catalog searches, holdings, bibliographic records. E: digital full-text access, licenses. S: premises, facilities, hours, equipment.",
+      "One line per ticket: ID code. Omit explanations and headings.",
+      12
+    ]
+  },
+  "dataset": "cf4e4a215da8597b5834027b6b365cf681acc3d0205c2b61a68f6d2386861358",
+  "cli": "codex-cli 0.177.4"
+}

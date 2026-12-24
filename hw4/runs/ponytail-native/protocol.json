@@ -1,0 +1,21 @@
+{
+  "plans": {
+    "english-control": [
+      "gpt-6.2-sol",
+      "Route library requests to departments. L: physical loans, reservations, renewals and returns. C: catalog search, holdings and bibliographic records. E: digital full-text access and licenses. S: premises, facilities, opening hours and equipment. Classify the action requested.",
+      "One line per ticket: ID code followed by a brief reason.",
+      12
+    ],
+    "ponytail": [
+      "gpt-6.2-sol",
+      "Route library requests to departments. L: physical loans, reservations, renewals and returns. C: catalog search, holdings and bibliographic records. E: digital full-text access and licenses. S: premises, facilities, opening hours and equipment. Classify the action requested.",
+      "One line per ticket: ID code followed by a brief reason.",
+      12
+    ]
+  },
+  "dataset": "cf4e4a215da8597b5834027b6b365cf681acc3d0205c2b61a68f6d2386861358",
+  "cli": "codex-cli 0.177.4",
+  "ponytail_commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+  "skill_sha256": "9badd22a32e19cb884e46dfa8d3aae82bb81dfa5484105b8b4f0262df823a509",
+  "invocation": "Codex app-server, explicit turn/start skill input in a new Git repository"
+}
