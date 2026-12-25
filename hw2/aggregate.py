@@ -11,16 +11,24 @@ CLASSES = 3
 WORKERS = 38
 
 
-def generate(rng: np.random.Generator) -> tuple[np.ndarray, ...]:
+def generate(
+    rng: np.random.Generator, *, extra_items: int = 0
+) -> tuple[np.ndarray, ...]:
     size = 1800
-    gold = rng.choice(CLASSES, size, p=[0.49, 0.32, 0.19])
+    class_probabilities = [0.49, 0.32, 0.19]
+    gold = rng.choice(CLASSES, size, p=class_probabilities)
     split = np.repeat(["control", "fit", "test"], [250, 650, 900])
     rng.shuffle(split)
     difficulty = rng.beta(2, 4, size)
     skill = rng.beta(9, 2, WORKERS)
     activity = rng.lognormal(0, 0.65, WORKERS)
     bias = rng.normal(0, 0.65, WORKERS)
-    votes = np.full((size, WORKERS), -1)
+    if extra_items:
+        extra_rng = np.random.default_rng(SEED + 1)
+        gold = np.r_[gold, extra_rng.choice(CLASSES, extra_items, p=class_probabilities)]
+        difficulty = np.r_[difficulty, extra_rng.beta(2, 4, extra_items)]
+        split = np.concatenate((split, np.full(extra_items, "extra")))
+    votes = np.full((len(gold), WORKERS), -1)
     for i, label in enumerate(gold):
         overlap = rng.choice([3, 4, 5, 6, 7], p=[0.25, 0.25, 0.30, 0.15, 0.05])
         panel = rng.choice(WORKERS, overlap, replace=False, p=activity / activity.sum())
@@ -62,9 +70,9 @@ def class_log_scores(
     return scores
 
 
-def dawid_skene(
-    control: np.ndarray, labels: np.ndarray, fit: np.ndarray, test: np.ndarray
-) -> tuple[np.ndarray, int]:
+def fit_dawid_skene(
+    control: np.ndarray, labels: np.ndarray, fit: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, int]:
     known = np.eye(CLASSES)[labels]
     training = np.concatenate([control, fit])
     posterior = np.vstack([known, softmax(fit.sum(1), axis=1)])
@@ -81,7 +89,14 @@ def dawid_skene(
         posterior[len(known) :] = updated
         if change < 1e-6:
             break
-    return class_log_scores(test, confusion, prior), step
+    return confusion, prior, step
+
+
+def dawid_skene(
+    control: np.ndarray, labels: np.ndarray, fit: np.ndarray, test: np.ndarray
+) -> tuple[np.ndarray, int]:
+    confusion, prior, steps = fit_dawid_skene(control, labels, fit)
+    return class_log_scores(test, confusion, prior), steps
 
 
 def evaluate(pred: np.ndarray, gold: np.ndarray) -> dict:
